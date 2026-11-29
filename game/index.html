@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Boom Blocks — a bright 2D physics sandbox in the browser. Stack it, blast it, beat seven challenges with star ratings. No downloads, no network, just physics.">
+<meta name="theme-color" content="#7ec8f7">
+<title>Boom Blocks — physics sandbox</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; background: #dff3ff;
+    font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif; }
+  #stage { position: relative; width: 100vw; height: 100vh; }
+  canvas#game { position: absolute; inset: 0; width: 100%; height: 100%;
+    display: block; touch-action: none; cursor: crosshair; }
+  #game-title { position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+    font-size: 34px; font-weight: 900; letter-spacing: 2px; color: #fff;
+    text-shadow: 0 2px 0 #e8590c, 0 4px 12px rgba(0,0,0,.35); pointer-events: none;
+    z-index: 5; }
+  #game-title small { display: block; text-align: center; font-size: 13px;
+    letter-spacing: 4px; color: #fff3bf; text-shadow: 0 1px 4px rgba(0,0,0,.4); }
+  /* Score HUD, top right: points and the live combo multiplier. */
+  #hud { position: absolute; top: 14px; right: 16px; z-index: 6;
+    background: rgba(0,0,0,.55); color: #fff; font-size: 17px; font-weight: 900;
+    letter-spacing: 1px; padding: 9px 18px; border-radius: 22px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.25); white-space: nowrap; }
+  #hud b { color: #ffd43b; }
+  /* Challenge bar, under the title: objective, progress, timer, Test button. */
+  #challenge-bar { position: absolute; top: 66px; left: 50%; transform: translateX(-50%);
+    width: 560px; max-width: calc(100vw - 320px); z-index: 6;
+    background: rgba(255,255,255,.93); border: 2px solid #ffd43b; border-radius: 14px;
+    padding: 10px 14px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+  #challenge-bar.done { border-color: #69db7c; }
+  #ch-name { font-size: 16px; font-weight: 900; color: #343a40; }
+  #ch-objective { font-size: 13px; font-weight: 700; color: #495057; margin-top: 2px; }
+  #ch-progress { height: 10px; background: #e9ecef; border-radius: 5px; margin-top: 7px;
+    overflow: hidden; }
+  #ch-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #ffa94d, #ffd43b);
+    border-radius: 5px; transition: width .25s ease; }
+  #ch-row { display: flex; justify-content: space-between; align-items: center;
+    margin-top: 6px; font-size: 12px; font-weight: 700; color: #868e96; }
+  #ch-test-btn { border: none; border-radius: 8px; background: #1971c2; color: #fff;
+    font: inherit; font-size: 13px; font-weight: 900; padding: 6px 14px; cursor: pointer; }
+  #ch-test-btn:hover { background: #1864ab; }
+  /* Result overlay: the end-of-challenge card with stars and next steps. */
+  #result-overlay { position: absolute; inset: 0; z-index: 20; display: flex;
+    align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
+  #result-card { background: #fff; border-radius: 18px; padding: 26px 34px; text-align: center;
+    box-shadow: 0 12px 40px rgba(0,0,0,.35); min-width: 340px; }
+  #result-title { font-size: 24px; font-weight: 900; color: #343a40; }
+  #result-stars { font-size: 42px; letter-spacing: 6px; color: #ffd43b; margin: 8px 0 2px;
+    text-shadow: 0 2px 0 #e8590c; }
+  #result-score { font-size: 18px; font-weight: 900; color: #e8590c; }
+  #result-detail { font-size: 13px; color: #868e96; margin-top: 6px; }
+  #result-buttons { display: flex; gap: 8px; justify-content: center; margin-top: 18px; }
+  #result-buttons button { border: 2px solid #dee2e6; border-radius: 10px; background: #fff;
+    font: inherit; font-size: 14px; font-weight: 800; color: #343a40; padding: 9px 16px;
+    cursor: pointer; }
+  #result-buttons button.primary { background: #4dabf7; border-color: #1971c2; color: #fff; }
+  #result-buttons button:hover { border-color: #4dabf7; }
+  .hidden { display: none !important; }
+  #toolbar-root { position: absolute; top: 0; left: 0; bottom: 0; z-index: 10; }
+  .toolbar { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px;
+    height: 100%; background: rgba(255,255,255,.82); border-right: 2px solid rgba(255,255,255,.9);
+    box-shadow: 2px 0 14px rgba(0,0,0,.12); backdrop-filter: blur(4px); overflow-y: auto; }
+  .toolbar-title { font-size: 11px; font-weight: 800; letter-spacing: 3px;
+    color: #868e96; text-align: center; margin-top: 4px; }
+  .toolbar-divider { height: 2px; background: #dee2e6; margin: 6px 2px; border-radius: 1px; }
+  .tool-btn { display: flex; align-items: center; gap: 8px; min-width: 108px;
+    padding: 8px 10px; border: 2px solid #dee2e6; border-radius: 10px;
+    background: #fff; font: inherit; font-size: 14px; font-weight: 700; color: #343a40;
+    cursor: pointer; text-align: left; }
+  .tool-btn:hover { border-color: #4dabf7; }
+  .tool-btn.active { background: #4dabf7; border-color: #1971c2; color: #fff; }
+  .tool-icon { font-size: 18px; width: 22px; text-align: center; }
+  .tool-name { flex: 1; }
+  .tool-key { font-size: 11px; color: #adb5bd; background: #f1f3f5; border-radius: 4px;
+    padding: 1px 5px; }
+  .tool-btn.active .tool-key { color: #1971c2; background: #d0ebff; }
+  .preset-btn { padding: 7px 10px; border: 2px solid #ffd43b; border-radius: 10px;
+    background: #fff9db; font: inherit; font-size: 13px; font-weight: 700; color: #704d00;
+    cursor: pointer; }
+  .preset-btn:hover { background: #ffec99; }
+  .challenge-btn { display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+    border: 2px solid #b197fc; border-radius: 10px; background: #f3f0ff;
+    font: inherit; font-size: 13px; font-weight: 700; color: #5f3dc4; cursor: pointer;
+    text-align: left; }
+  .challenge-btn:hover { background: #e5dbff; }
+  .challenge-btn.active { background: #9775fa; border-color: #6741d9; color: #fff; }
+  .sandbox-btn { padding: 7px 10px; border: 2px solid #dee2e6; border-radius: 10px;
+    background: #fff; font: inherit; font-size: 13px; font-weight: 700; color: #868e96;
+    cursor: pointer; }
+  .sandbox-btn:hover { border-color: #9775fa; color: #5f3dc4; }
+  .sandbox-btn.active { background: #e9ecef; border-color: #868e96; color: #343a40; }
+  .boom-btn { margin-top: 8px; padding: 12px 10px; border: none; border-radius: 12px;
+    background: #fa5252; color: #fff; font: inherit; font-size: 17px; font-weight: 900;
+    letter-spacing: 1px; cursor: pointer; box-shadow: 0 3px 0 #c92a2a; }
+  .boom-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #c92a2a; }
+  .clear-btn { padding: 8px 10px; border: 2px solid #dee2e6; border-radius: 10px;
+    background: #fff; font: inherit; font-size: 13px; font-weight: 700; color: #868e96;
+    cursor: pointer; }
+  .clear-btn:hover { border-color: #fa5252; color: #fa5252; }
+  .toggle-btn { padding: 7px 10px; border: 2px solid #dee2e6; border-radius: 10px;
+    background: #fff; font: inherit; font-size: 13px; font-weight: 700; color: #495057;
+    cursor: pointer; }
+  .toggle-btn:hover { border-color: #15aabf; color: #0b7285; }
+  .toolbar-status { margin-top: auto; font-size: 11px; color: #868e96; text-align: center; }
+  #hint-line { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
+    background: rgba(0,0,0,.55); color: #fff; font-size: 13px; padding: 7px 16px;
+    border-radius: 20px; white-space: nowrap; z-index: 5; pointer-events: none; }
+  #hint-line b { color: #ffd43b; }
+  /* First-run how-to card: three lines, one button, gone in one click. */
+  #howto { position: absolute; inset: 0; z-index: 30; display: flex;
+    align-items: center; justify-content: center; background: rgba(0,0,0,.35); }
+  #howto-card { background: #fff; border-radius: 18px; padding: 26px 34px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.35); min-width: 360px; max-width: 460px; }
+  #howto-title { font-size: 24px; font-weight: 900; color: #343a40; text-align: center; }
+  #howto-card ul { list-style: none; margin: 16px 0 4px; }
+  #howto-card li { font-size: 15px; font-weight: 700; color: #495057;
+    padding: 6px 0 6px 2px; line-height: 1.45; }
+  #howto-card li b { color: #e8590c; }
+  #howto-start { display: block; margin: 16px auto 0; border: none; border-radius: 10px;
+    background: #4dabf7; color: #fff; font: inherit; font-size: 16px; font-weight: 900;
+    padding: 11px 28px; cursor: pointer; box-shadow: 0 3px 0 #1971c2; }
+  #howto-start:active { transform: translateY(2px); box-shadow: 0 1px 0 #1971c2; }
+  /* Title screen (v6): the game's front door. The live sandbox plays
+     behind the translucent backdrop, so the first thing a visitor sees
+     is a finished game's menu over a world that is already moving. */
+  #title-screen { position: absolute; inset: 0; z-index: 40; display: flex;
+    align-items: center; justify-content: center; background: rgba(10, 30, 50, .45);
+    backdrop-filter: blur(2px); }
+  #title-card { background: rgba(255,255,255,.97); border-radius: 22px;
+    padding: 30px 38px 26px; box-shadow: 0 18px 60px rgba(0,0,0,.45);
+    width: 620px; max-width: calc(100vw - 48px); max-height: calc(100vh - 48px);
+    overflow-y: auto; text-align: center; }
+  #title-logo { font-size: 46px; font-weight: 900; letter-spacing: 2px; color: #343a40;
+    text-shadow: 0 3px 0 #ffd43b; }
+  #title-tag { font-size: 14px; font-weight: 900; letter-spacing: 6px; color: #e8590c;
+    margin-top: 2px; }
+  #title-blurb { font-size: 15px; font-weight: 700; color: #495057; margin: 12px 0 4px;
+    line-height: 1.5; }
+  #title-challenges { display: grid; grid-template-columns: 1fr 1fr; gap: 7px;
+    margin: 14px 0 4px; text-align: left; }
+  .title-ch { display: flex; gap: 9px; align-items: flex-start; background: #f3f0ff;
+    border: 2px solid #e5dbff; border-radius: 12px; padding: 8px 11px; }
+  .title-ch-icon { font-size: 19px; line-height: 1.2; }
+  .title-ch-name { font-size: 14px; font-weight: 900; color: #5f3dc4; }
+  .title-ch-obj { font-size: 11.5px; font-weight: 700; color: #868e96; line-height: 1.35; }
+  #title-sandbox { font-size: 13.5px; font-weight: 700; color: #495057;
+    background: #fff9db; border: 2px solid #ffe066; border-radius: 12px;
+    padding: 8px 12px; margin-top: 7px; }
+  #title-how { list-style: none; margin: 13px 0 2px; text-align: left;
+    display: inline-block; }
+  #title-how li { font-size: 13.5px; font-weight: 700; color: #495057;
+    padding: 3px 0; line-height: 1.45; }
+  #title-how li b { color: #e8590c; }
+  #title-start { display: block; margin: 16px auto 2px; border: none; border-radius: 12px;
+    background: #fa5252; color: #fff; font: inherit; font-size: 19px; font-weight: 900;
+    letter-spacing: 1px; padding: 13px 38px; cursor: pointer; box-shadow: 0 4px 0 #c92a2a; }
+  #title-start:hover { background: #ff6b6b; }
+  #title-start:active { transform: translateY(2px); box-shadow: 0 2px 0 #c92a2a; }
+  #selftest-result { display: none; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="game"></canvas>
+  <div id="game-title">💥 BOOM BLOCKS <small>BUILD · DROP · BLOW UP</small></div>
+  <div id="hud" aria-live="polite"><span id="hud-score">SCORE 0</span></div>
+  <div id="challenge-bar" class="hidden" aria-live="polite">
+    <div id="ch-name">Challenge</div>
+    <div id="ch-objective"></div>
+    <div id="ch-progress"><div id="ch-fill"></div></div>
+    <div id="ch-row">
+      <span id="ch-detail"></span>
+      <span id="ch-meta"></span>
+      <button id="ch-test-btn" class="hidden">⚖ Test Load</button>
+    </div>
+  </div>
+  <div id="toolbar-root"></div>
+  <div id="hint-line">Box: Click to drop a box</div>
+  <div id="result-overlay" class="hidden">
+    <div id="result-card">
+      <div id="result-title"></div>
+      <div id="result-stars"></div>
+      <div id="result-score"></div>
+      <div id="result-detail"></div>
+      <div id="result-buttons">
+        <button id="result-replay" class="primary">↻ Replay</button>
+        <button id="result-next">Next →</button>
+        <button id="result-sandbox">Sandbox</button>
+      </div>
+    </div>
+  </div>
+  <div id="howto" class="hidden">
+    <div id="howto-card">
+      <div id="howto-title">💥 How to play</div>
+      <ul>
+        <li>🧱 Pick a <b>tool</b> on the left, then <b>click the sky</b> to drop it.</li>
+        <li>🖱️ <b>Drag</b> any block to fling it. Click a <b>bomb</b> — or press <b>Space</b> — to blow things up.</li>
+        <li>🏆 Beat the <b>Challenges</b> for stars — each one has its own backdrop, from a building site to a riverside — or build something tall and knock it down.</li>
+      </ul>
+      <button id="howto-start">Start playing →</button>
+    </div>
+  </div>
+  <div id="title-screen" class="hidden">
+    <div id="title-card">
+      <div id="title-logo">💥 BOOM BLOCKS</div>
+      <div id="title-tag">BUILD · DROP · BLOW UP</div>
+      <p id="title-blurb">A physics sandbox of towers, castles and terrible ideas.
+        Stack something tall, knock it down, and chase three stars in seven challenges —
+        every block flashes, squashes and pays out points when it lands.</p>
+      <div id="title-challenges"></div>
+      <div id="title-sandbox">🏖 <b>Sandbox</b> — every tool, no rules: towers, cars, a castle, a wrecking ball on a chain, and all the bombs you can click.</div>
+      <ul id="title-how">
+        <li>🧱 Pick a <b>tool</b> on the left, then <b>click the sky</b> to drop it.</li>
+        <li>🖱️ <b>Drag</b> any block to fling it. Click a <b>bomb</b> — or press <b>Space</b> — to blow things up.</li>
+        <li>🏆 Clear a <b>challenge</b> for stars; the wrecking ball is tool <b>0</b>.</li>
+      </ul>
+      <button id="title-start">▶ Start Playing</button>
+    </div>
+  </div>
+  <div id="selftest-result"></div>
+</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
